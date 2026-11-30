@@ -225,7 +225,7 @@ textarea{min-height:260px;line-height:1.5}
 <script>
 (function(){
 'use strict';
-const APP_VERSION='v1.3';
+const APP_VERSION='v1.3.1';
 const DEF_NAME='Tanda 22-nov · La Sonora Hispana';
 const DEF_SONGS=['Daniela','Fantasía Nocturna','Adonay','El Teléfono','Boquita de Caramelo','Así Empezaron Mamá y Papá','El Hijo Ausente','El Año Viejo','Tormentos','Fiesta en mi Pueblo'];
 const PEAKS_PER_S=20, DEF_DUR=12;
@@ -281,13 +281,29 @@ function makeClip(buf,start,dur){const sr=buf.sampleRate,ch=Math.min(2,buf.numbe
   return new Blob([ab],{type:'audio/wav'});}
 const full=()=>S.mode==='full';
 function has(r){return full()?!!(r&&r.file):!!(r&&r.clip);}
+/* tipo real del audio por sus primeros bytes: un ".mp3.mpeg" llega como video/mpeg y el iPhone no lo reproduce */
+function sniff(u8,fallback){const a=String.fromCharCode(...u8.slice(0,4)),b=String.fromCharCode(...u8.slice(4,8));
+  if(a.startsWith('ID3')||(u8[0]===0xFF&&(u8[1]&0xE0)===0xE0))return 'audio/mpeg';
+  if(b==='ftyp')return 'audio/mp4';if(a==='RIFF')return 'audio/wav';if(a==='OggS')return 'audio/ogg';if(a==='fLaC')return 'audio/flac';
+  return fallback&&/^audio\//.test(fallback)?fallback:'audio/mpeg';}
+async function fixType(r){if(!r||!r.file)return false;const t=sniff(new Uint8Array(await r.file.slice(0,12).arrayBuffer()),r.file.type);
+  if(r.file.type===t)return false;r.file=new Blob([r.file],{type:t});return true;}
 function urlFor(key){const r=S.recs.get(key);if(!has(r))return null;const m=full()?S.furls:S.urls;let u=m.get(key);
   if(!u){u=URL.createObjectURL(full()?r.file:r.clip);m.set(key,u);}return u;}
 function dropUrl(key){[S.urls,S.furls].forEach(m=>{const u=m.get(key);if(u){URL.revokeObjectURL(u);m.delete(key);}});}
 
 function playKey(key){const u=urlFor(key);if(!u){return false;}
-  stopAudio();au.src=u;au.currentTime=0;S.playing=key;S.paused=false;const p=au.play();if(p&&p.catch)p.catch(()=>{S.playing=null;render();toast('Toca ▶ para que suene');});
+  stopAudio();au.src=u;au.currentTime=0;S.playing=key;S.paused=false;const p=au.play();
+  if(p&&p.catch)p.catch(err=>{if(S.playing!==key)return;S.playing=null;render();
+    if(full()&&err&&err.name!=='NotAllowedError'&&err.name!=='AbortError')fullFallback(key);else toast('Toca ▶ para que suene');});
   msMeta();render();tick();return true;}
+/* si el iPhone no abre el archivo original, se convierte a WAV (solo en memoria) y se reproduce */
+const fbDone=new Set();
+async function fullFallback(key){const r=S.recs.get(key);if(!r||fbDone.has(key)){toast('Este audio no se pudo reproducir completo. Prueba con "Cambiar MP3".',4500);return;}
+  fbDone.add(key);toast('Preparando la canción…',0);
+  try{const buf=await decode(await r.file.arrayBuffer());const w=makeClip(buf,0,buf.duration);const old=S.furls.get(key);if(old)URL.revokeObjectURL(old);
+    S.furls.set(key,URL.createObjectURL(w));$('toast').hidden=true;if(S.cur>=0&&keyOf(S.cur)===key)playKey(key);}
+  catch(e){toast('Este audio no se pudo reproducir completo. Prueba con "Cambiar MP3".',4500);}}
 function stopAudio(){try{au.pause()}catch(e){}S.playing=null;S.paused=false;$('prog').style.width='0';}
 function pauseAudio(){if(!S.playing)return;au.pause();S.paused=true;render();}
 function resumeAudio(){if(!S.playing)return;S.paused=false;const p=au.play();if(p&&p.catch)p.catch(()=>{S.paused=true;render();});render();tick();}
@@ -385,7 +401,7 @@ $('loadMany').onclick=()=>{$('fileMany').value='';$('fileMany').click();};
 function matchFile(name){let f=norm(name.replace(/\.[^.]+$/,'').replace(/^\s*\d+\s*[.\-_)]*\s*/,''));let best=-1,bl=0;
   S.songs.forEach((t,i)=>{const k=norm(t);if(!k)return;if((f.includes(k)||(f.length>=4&&k.includes(f)))&&k.length>bl){best=i;bl=k.length;}});return best;}
 async function importFile(file,i,keepCut){
-  const k=keyOf(i),old=S.recs.get(k);const ab=await file.arrayBuffer();const blob=new Blob([ab],{type:file.type||'audio/mpeg'});
+  const k=keyOf(i),old=S.recs.get(k);const ab=await file.arrayBuffer();const blob=new Blob([ab],{type:sniff(new Uint8Array(ab.slice(0,12)),file.type)});
   let buf=await decode(ab.slice(0));const peaks=peaksOf(buf);const start=keepCut&&old?old.start:detectStart(buf);const dur=old?old.dur:DEF_DUR;
   const rec={key:k,title:S.songs[i],fileName:file.name,file:blob,duration:buf.duration,peaks,start:Math.min(start,Math.max(0,buf.duration-1)),dur,clip:null};
   rec.clip=makeClip(buf,rec.start,rec.dur);buf=null;
@@ -514,7 +530,8 @@ net();addEventListener('online',net);addEventListener('offline',net);
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(e=>console.warn('sw',e)));
 render();
 (async()=>{try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
-  const all=await dbAll();(all||[]).forEach(r=>S.recs.set(r.key,r));}catch(e){toast('Este navegador no deja guardar audios aquí',4000);}render();})();
+  const all=await dbAll();(all||[]).forEach(r=>S.recs.set(r.key,r));}catch(e){toast('Este navegador no deja guardar audios aquí',4000);}render();
+  for(const r of S.recs.values()){try{if(await fixType(r)){dropUrl(r.key);await dbPut(r);}}catch(e){}}})();
 })();
 </script>
 
