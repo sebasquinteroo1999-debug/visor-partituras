@@ -1,6 +1,6 @@
 /* Service worker: guarda la app para que abra sin internet.
    Al cambiar cualquier archivo, subir VERSION. */
-const VERSION = "v1.2";
+const VERSION = "v1.3";
 const CACHE = "intros-" + VERSION;
 const SHELL = [
   "./",
