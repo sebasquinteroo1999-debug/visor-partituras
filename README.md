@@ -4,6 +4,7 @@ Visor de hojas de acordes (PDF) para iPhone y iPad. Funciona sin internet.
 
 - Abrir: https://sebasquinteroo1999-debug.github.io/visor-partituras/
 - La biblioteca se guarda solo en cada equipo. Los PDF vienen de la carpeta Orquesta de iCloud Drive.
+- "↻ Actualizar carpeta" (v2.15): elige la carpeta de iCloud de la lista abierta (solo PDF sueltos, no subcarpetas). La lista recuerda su carpeta; al elegir la misma, copia lo nuevo/cambiado y quita lo borrado sin preguntar. "+ Agregar PDF" sigue eligiendo PDF sueltos.
 - Al cambiar cualquier archivo, subir `VERSION` en `sw.js` para que los equipos bajen la versión nueva.
 
 ## Reproductor (carpeta `intros/`, antes "Intros")

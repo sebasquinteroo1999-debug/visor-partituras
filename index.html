@@ -122,7 +122,7 @@ li.sel{background:var(--pill)}
     <button class="btn-text" id="editBtn">Editar</button>
   </div>
   <div class="status" id="status">Cargando…</div>
-  <button id="updBtn">↻ Añadir PDF</button>
+  <button id="updBtn">↻ Actualizar carpeta</button>
   <div class="head">
     <div id="tabs"></div>
     <div id="listTools" hidden><button id="movL" aria-label="Mover lista a la izquierda">‹ Mover</button><button id="renList">Cambiar nombre</button><button id="delList">Borrar lista</button><button id="movR" aria-label="Mover lista a la derecha">Mover ›</button></div>
@@ -130,7 +130,7 @@ li.sel{background:var(--pill)}
   </div>
   <ul id="list"></ul>
   <div class="empty" id="empty" hidden>
-    Esta lista está vacía.<br>Toca <b>↻ Añadir PDF</b>, abre la carpeta en iCloud Drive y elige todos los PDF de <b id="emptyName">esta lista</b>.
+    Esta lista está vacía.<br>Toca <b>↻ Actualizar carpeta</b> y elige en iCloud Drive la carpeta de <b id="emptyName">esta lista</b>. Las próximas veces eliges la misma carpeta y se pone al día sola.
   </div>
   <div class="count" id="count"></div>
 </main>
@@ -138,6 +138,7 @@ li.sel{background:var(--pill)}
 <button id="addBtn">+ Agregar PDF</button>
 <div id="editBar" hidden><button id="selAll">Seleccionar todo</button><button id="delSel" disabled>Borrar</button></div>
 <input id="folder" type="file" accept="application/pdf,.pdf" multiple hidden>
+<input id="pickDir" type="file" webkitdirectory multiple hidden>
 
 <section id="viewer" hidden>
   <div id="track"></div>
@@ -169,7 +170,7 @@ if ("serviceWorker" in navigator) {
 import * as pdfjsLib from "./pdf.min.mjs";
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL("./pdf.worker.min.mjs", import.meta.url).href;
 
-const APP_VERSION = "v2.14";
+const APP_VERSION = "v2.15";
 const $ = s => document.querySelector(s);
 
 /* ================= Almacenamiento local (IndexedDB) ================= */
@@ -413,7 +414,8 @@ $("#delSel").onclick = async () => {
 
 function updateStatus() {
   const off = navigator.onLine === false;
-  $("#status").textContent = "Guardado en este equipo" + (off ? " · sin conexión" : "") + " · " + APP_VERSION;
+  const fl = (lists.find(l => l.id === cur) || {}).folder;
+  $("#status").textContent = (fl ? "Carpeta: " + fl + " · " : "Guardado en este equipo · ") + (off ? "sin conexión · " : "") + APP_VERSION;
 }
 window.addEventListener("online", updateStatus);
 window.addEventListener("offline", updateStatus);
@@ -450,22 +452,48 @@ async function addFile(f, buf, hash) {
   buf = buf || await f.arrayBuffer();
   hash = hash || await sha(buf);
   const { num, title } = parseName(f.name);
-  const entry = { id: newId(), file: f.name, num, title, size: buf.byteLength, hash, added: Date.now(), list: cur };
+  const entry = { id: newId(), file: f.name, num, title, size: buf.byteLength, mtime: f.lastModified || 0, hash, added: Date.now(), list: cur };
   await Local.put("pdf", entry.id, buf);
   await Local.put("meta", entry.id, entry);
   songs.set(entry.id, entry);
 }
 
-/* ================= Añadir PDF (compara con la lista abierta) ================= */
-/* Los dos botones ("↻ Añadir PDF" y "+ Agregar PDF") hacen lo mismo */
-$("#updBtn").onclick = $("#addBtn").onclick = () => { if (!busy) $("#folder").click(); };
-$("#folder").addEventListener("change", async e => {
+/* ================= Agregar / Actualizar (compara con la lista abierta) ================= */
+/* "+ Agregar PDF": elige PDF sueltos. "↻ Actualizar carpeta": elige la carpeta completa
+   de la lista (iOS 18.4+); copia lo nuevo o cambiado y quita lo que ya no está.
+   Solo se leen los PDF sueltos de la carpeta, no los de sus subcarpetas (Originales, Sax alto…). */
+const dirOK = "webkitdirectory" in document.createElement("input") && !/Android/i.test(navigator.userAgent);
+$("#addBtn").onclick = () => { if (!busy) $("#folder").click(); };
+$("#updBtn").onclick = () => { if (!busy) (dirOK ? $("#pickDir") : $("#folder")).click(); };
+$("#folder").addEventListener("change", e => {
   const files = [...e.target.files].filter(isPdf); e.target.value = "";
+  syncFiles(files, null);
+});
+$("#pickDir").addEventListener("change", e => {
+  const all = [...e.target.files]; e.target.value = "";
+  if (!all.length) return;
+  const rel = f => (f.webkitRelativePath || f.name).split("/");
+  const folder = rel(all[0]).length > 1 ? rel(all[0])[0] : "";
+  const files = all.filter(f => isPdf(f) && rel(f).length <= 2);
+  if (!files.length) { toast(`“${folder || "La carpeta"}” no tiene PDF sueltos (las subcarpetas no se leen)`, 4000); return; }
+  syncFiles(files, folder);
+});
+
+async function syncFiles(files, folder) {
   if (!files.length || busy) return;
+  const L = lists.find(l => l.id === cur);
+  if (folder && L.folder && norm(L.folder) !== norm(folder)) {
+    const ok = await dialog({
+      title: "¿Otra carpeta?",
+      msg: `“${L.name}” se actualiza desde la carpeta “${L.folder}”, pero elegiste “${folder}”. Si sigues, la lista queda como “${folder}” y se quita lo que no esté ahí.`,
+      ok: "Cambiar carpeta", cancel: "Cancelar",
+    });
+    if (!ok) return;
+  }
   busy = true;
   const byName = new Map(sorted().map(s => [s.file.toLowerCase(), s]));
   const seen = new Set();
-  let added = 0, replaced = 0, same = 0;
+  let added = 0, replaced = 0, same = 0, removed = 0;
   const bad = [];
   try {
     for (let i = 0; i < files.length; i++) {
@@ -474,9 +502,11 @@ $("#folder").addEventListener("change", async e => {
       seen.add(key);
       toast(`Revisando ${i + 1} de ${files.length}…`, 0);
       try {
+        const s = byName.get(key);
+        // Mismo tamaño y misma fecha: no hace falta leerlo
+        if (s && s.size === f.size && s.mtime && s.mtime === f.lastModified) { same++; continue; }
         const buf = await f.arrayBuffer();
         const hash = await sha(buf);
-        const s = byName.get(key);
         if (!s) { await addFile(f, buf, hash); added++; continue; }
         let old = s.hash;
         if (!old) {
@@ -484,13 +514,14 @@ $("#folder").addEventListener("change", async e => {
           old = ob ? await sha(ob) : null;
         }
         if (old === hash) {
-          if (!s.hash) { s.hash = hash; await Local.put("meta", s.id, s); }
+          const e2 = { ...s, hash, mtime: f.lastModified || 0 };
+          await Local.put("meta", s.id, e2); songs.set(s.id, e2);
           same++; continue;
         }
         // Cambió: reemplazar el PDF, misma canción
         await Local.put("pdf", s.id, buf);
         const { num, title } = parseName(f.name);
-        const e2 = { ...s, file: f.name, num, title, size: buf.byteLength, hash };
+        const e2 = { ...s, file: f.name, num, title, size: buf.byteLength, mtime: f.lastModified || 0, hash };
         await Local.put("meta", s.id, e2);
         songs.set(s.id, e2);
         ls.del("crop:" + s.id);
@@ -498,26 +529,32 @@ $("#folder").addEventListener("change", async e => {
       } catch (err) { console.error(err); bad.push(f.name + " — no se pudo leer"); }
     }
   } finally { busy = false; $("#toast").hidden = true; }
-  renderList();
 
   const missing = sorted().filter(s => !seen.has(s.file.toLowerCase()));
-  await dialog({
-    title: "Añadir PDF · " + curName(),
-    msg: `${added} nueva${added === 1 ? "" : "s"} · ${replaced} actualizada${replaced === 1 ? "" : "s"} · ${same} igual${same === 1 ? "" : "es"}` + (bad.length ? ` · ${bad.length} con error` : ""),
-    list: bad, ok: "Listo", cancel: "", danger: false,
-  });
-  if (missing.length) {
-    const quitar = await dialog({
+  // Carpeta ya vinculada a esta lista: quitar lo borrado sin preguntar
+  let quitar = false;
+  if (missing.length && folder && L.folder && norm(L.folder) === norm(folder) && !bad.length) quitar = true;
+  if (folder) { L.folder = folder; await saveLists(); }
+  renderList();
+  if (missing.length && !quitar) {
+    quitar = await dialog({
       title: "Ya no están en la carpeta",
       msg: `${missing.length} canción${missing.length === 1 ? "" : "es"} de “${curName()}” no venía${missing.length === 1 ? "" : "n"} en lo que elegiste. ¿Quitarla${missing.length === 1 ? "" : "s"} de la lista?`,
       list: missing.map(label), ok: "Quitar", cancel: "Dejar",
     });
-    if (quitar) {
-      for (const s of missing) await removeSong(s);
-      renderList(); toast(`${missing.length} quitada${missing.length === 1 ? "" : "s"}`);
-    }
   }
-});
+  if (quitar) { for (const s of missing) await removeSong(s); removed = missing.length; renderList(); }
+
+  const pl = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  const parts = [];
+  if (added) parts.push(pl(added, "nueva"));
+  if (replaced) parts.push(pl(replaced, "actualizada"));
+  if (removed) parts.push(pl(removed, "quitada"));
+  const resumen = parts.length ? parts.join(" · ") : "Todo al día";
+  if (bad.length) {
+    await dialog({ title: (folder ? "Actualizar · " : "Agregar · ") + curName(), msg: resumen + ` · ${bad.length} con error`, list: bad, ok: "Listo", cancel: "", danger: false });
+  } else toast(`${curName()}: ${resumen} (${same} igual${same === 1 ? "" : "es"})`, 3500);
+}
 
 /* ================= Borrar ================= */
 async function removeSong(s) {
