@@ -123,7 +123,7 @@ li.playing .meta{color:var(--accent)}
 </div>
 
 <input type="file" id="pickDir" webkitdirectory multiple hidden>
-<input type="file" id="pickFiles" accept=".mp3,.wav,audio/mpeg,audio/wav,audio/x-wav" multiple hidden>
+<input type="file" id="pickFiles" accept="audio/*" multiple hidden>
 
 <div class="sheet" id="sheet" hidden>
   <div class="card">
@@ -148,8 +148,9 @@ li.playing .meta{color:var(--accent)}
 <script>
 (function(){
 'use strict';
-const APP_VERSION='v2.0.0';
-const AUDIO=/\.(mp3|wav)$/i;
+const APP_VERSION='v2.0.1';
+const AUDIO=/\.(mp3|wav|wave|m4a|aac|flac|aif|aiff|aifc|caf|ogg|oga|opus|mp4|m4b|mpeg|mpga|amr|3gp|wma)$/i;
+const isAudio=f=>AUDIO.test(f.name)||/^audio\//.test(f.type||'');
 const $=id=>document.getElementById(id);
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const norm=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
@@ -191,7 +192,8 @@ async function load(){S.tracks=await metaAll().catch(()=>[]);const T=tabs();if(!
 const au=new Audio();au.preload='auto';au.setAttribute('playsinline','');
 function sniff(u8,fallback){const a=String.fromCharCode(...u8.slice(0,4));
   if(a.startsWith('ID3')||(u8[0]===0xFF&&(u8[1]&0xE0)===0xE0))return'audio/mpeg';
-  if(a==='RIFF')return'audio/wav';return /^audio\//.test(fallback||'')?fallback:'audio/mpeg';}
+  if(a==='RIFF')return'audio/wav';if(String.fromCharCode(...u8.slice(4,8))==='ftyp')return'audio/mp4';
+  if(a==='fLaC')return'audio/flac';if(a==='OggS')return'audio/ogg';if(a==='FORM')return'audio/aiff';if(a==='caff')return'audio/x-caf';return /^audio\//.test(fallback||'')?fallback:'audio/mpeg';}
 async function playKey(key){const t=byKey(key);if(!t)return;stopAudio();S.curKey=key;ls.set('curKey',key);
   let blob;try{blob=await audioGet(key);}catch(e){}
   if(!blob){toast('No encuentro este audio. Toca Actualizar carpeta.',4000);render();return;}
@@ -228,7 +230,7 @@ function render(){
   $('q').hidden=!S.tracks.length;
   const ol=$('list');ol.textContent='';
   if(!S.tracks.length){const li=document.createElement('li');li.className='empty';
-    li.innerHTML='<b>Sin audios todavía</b><span class="hint">Toca <b>Actualizar carpeta</b> y elige tu carpeta de MP3 y WAV en Archivos (iCloud Drive o En mi iPhone). Las subcarpetas salen como pestañas.</span>';ol.append(li);}
+    li.innerHTML='<b>Sin audios todavía</b><span class="hint">Toca <b>Actualizar carpeta</b> y elige tu carpeta de audios en Archivos (iCloud Drive o En mi iPhone). Las subcarpetas salen como pestañas.</span>';ol.append(li);}
   else if(!S.view.length){const li=document.createElement('li');li.className='hint';li.style.padding='14px 4px';li.textContent='Nada coincide con la búsqueda.';ol.append(li);}
   S.view.forEach((t,i)=>{const li=document.createElement('li');li.className='song'+(t.key===S.curKey?' cur':'')+(t.key===S.playing?' playing':'');
     const b=document.createElement('button');b.className='play';b.dataset.key=t.key;
@@ -271,8 +273,8 @@ $('pickFiles').onchange=e=>syncFiles([...e.target.files],false);
 let busy=false;
 async function syncFiles(files,isDir){if(busy||!files.length)return;busy=true;$('sheet').hidden=true;
   try{
-    const audio=files.filter(f=>AUDIO.test(f.name)&&!/^\._/.test(f.name));
-    if(!audio.length){toast('No encontré MP3 ni WAV en esa carpeta.',4000);return;}
+    const audio=files.filter(f=>isAudio(f)&&!/^\._/.test(f.name));
+    if(!audio.length){toast('No encontré archivos de audio en esa carpeta.',4000);return;}
     try{if(navigator.storage&&navigator.storage.persist)await navigator.storage.persist();}catch(e){}
     const roots=new Set();const incoming=new Map();
     audio.forEach(f=>{const rel=(isDir&&f.webkitRelativePath)||('Sueltos/'+f.name);const parts=rel.split('/');const root=parts[0];
