@@ -1,6 +1,6 @@
 {
-  "name": "Intros",
-  "short_name": "Intros",
+  "name": "Reproductor",
+  "short_name": "Reproductor",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
