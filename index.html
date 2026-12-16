@@ -170,7 +170,7 @@ if ("serviceWorker" in navigator) {
 import * as pdfjsLib from "./pdf.min.mjs";
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL("./pdf.worker.min.mjs", import.meta.url).href;
 
-const APP_VERSION = "v2.15";
+const APP_VERSION = "v2.16";
 const $ = s => document.querySelector(s);
 
 /* ================= Almacenamiento local (IndexedDB) ================= */
@@ -228,6 +228,16 @@ const label = s => (s.num != null && !s.title.endsWith(" " + s.num) ? s.num + ".
 const isPdf = f => /\.pdf$/i.test(f.name) || f.type === "application/pdf";
 const newId = () => "s-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
 
+/* ¿Son bytes de un PDF de verdad? En el iPad, un archivo de iCloud que no está
+   descargado puede llegar vacío o incompleto: así no se guarda encima del bueno. */
+function looksPdf(buf) {
+  if (!buf || buf.byteLength < 64) return false;
+  const head = new Uint8Array(buf, 0, Math.min(1024, buf.byteLength));
+  for (let i = 0; i + 4 < head.length; i++)
+    if (head[i] === 37 && head[i+1] === 80 && head[i+2] === 68 && head[i+3] === 70 && head[i+4] === 45) return true; // "%PDF-"
+  return false;
+}
+
 async function sha(buf) {
   try {
     const h = await crypto.subtle.digest("SHA-256", buf);
@@ -250,7 +260,7 @@ function renderList() {
   for (const s of items) {
     const li = document.createElement("li");
     const n = document.createElement("div"); n.className = "num"; n.textContent = s.num ?? "–";
-    const t = document.createElement("div"); t.className = "ttl"; t.textContent = s.title;
+    const t = document.createElement("div"); t.className = "ttl"; t.textContent = (s.size != null && s.size < 64 ? "⚠ " : "") + s.title;
     li.append(n, t);
     if (editing) {
       const c = document.createElement("div"); c.className = "chk";
@@ -506,6 +516,10 @@ async function syncFiles(files, folder) {
         // Mismo tamaño y misma fecha: no hace falta leerlo
         if (s && s.size === f.size && s.mtime && s.mtime === f.lastModified) { same++; continue; }
         const buf = await f.arrayBuffer();
+        if (!looksPdf(buf) || (f.size && buf.byteLength !== f.size)) {
+          bad.push(f.name + " — no está descargado en este equipo" + (s ? " (se dejó la copia anterior)" : ""));
+          continue;
+        }
         const hash = await sha(buf);
         if (!s) { await addFile(f, buf, hash); added++; continue; }
         let old = s.hash;
@@ -552,7 +566,7 @@ async function syncFiles(files, folder) {
   if (removed) parts.push(pl(removed, "quitada"));
   const resumen = parts.length ? parts.join(" · ") : "Todo al día";
   if (bad.length) {
-    await dialog({ title: (folder ? "Actualizar · " : "Agregar · ") + curName(), msg: resumen + ` · ${bad.length} con error`, list: bad, ok: "Listo", cancel: "", danger: false });
+    await dialog({ title: (folder ? "Actualizar · " : "Agregar · ") + curName(), msg: resumen + ` · ${bad.length} con error.` + (bad.some(b => b.includes("descargado")) ? " En Archivos, mantén presionada la carpeta y elige “Mantener descargado”; luego actualiza otra vez." : ""), list: bad, ok: "Listo", cancel: "", danger: false });
   } else toast(`${curName()}: ${resumen} (${same} igual${same === 1 ? "" : "es"})`, 3500);
 }
 
@@ -721,6 +735,7 @@ async function openSong(s, start) {
     let buf;
     try { buf = await getBytes(s); }
     catch (e) { toast(e.message || "No se pudo abrir"); return; }
+    if (!looksPdf(buf)) { toast("Este PDF quedó vacío en este equipo. Descarga la carpeta en Archivos y toca ↻ Actualizar carpeta.", 6000); return; }
     try {
       // Mismo lector (worker) para todas las canciones; el PDF pasa al lector sin copia extra.
       const task = pdfjsLib.getDocument({ data: new Uint8Array(buf), worker: getWorker() });
@@ -740,7 +755,7 @@ async function openSong(s, start) {
       resetZoom();
       showBar();
       wake(true);
-    } catch (e) { console.error(e); toast("El PDF no se pudo leer"); }
+    } catch (e) { console.error(e); toast("El PDF no se pudo leer" + (e && e.message ? ": " + e.message : ""), 5000); }
   } finally { V.opening = false; }
 }
 
