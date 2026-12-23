@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Partituras">
-<meta name="theme-color" content="#111111">
+<meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
@@ -14,12 +14,12 @@
 <style>
 :root{
   --bg:#f6f5f2; --card:#fff; --ink:#1b1b1b; --muted:#6b6b6b; --line:#e4e2dd;
-  --accent:#b4532a; --danger:#c62828; --pill:#ecebe7;
+  --accent:#b4532a; --danger:#c62828; --pill:#ecebe7; --on:#fff;
   --st:env(safe-area-inset-top,0px); --sb:env(safe-area-inset-bottom,0px);
   --sl:env(safe-area-inset-left,0px); --sr:env(safe-area-inset-right,0px);
 }
 @media (prefers-color-scheme:dark){
-  :root{--bg:#121212; --card:#1c1c1c; --ink:#eee; --muted:#9a9a9a; --line:#2c2c2c; --accent:#e07a4a; --danger:#ef5350; --pill:#262626;}
+  :root{--bg:#000; --card:#000; --ink:#fff; --muted:#b8b8b8; --line:#3a3a3a; --accent:#ff9560; --danger:#ff6b66; --pill:#242424; --on:#000;}
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{touch-action:manipulation;-webkit-text-size-adjust:100%}   /* sin zoom por doble toque */
@@ -41,7 +41,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
 #tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}
 #tabs::-webkit-scrollbar{display:none}
 #tabs button{flex:0 0 auto;padding:6px 14px;border-radius:999px;background:var(--pill);font-weight:600;font-size:15px;color:var(--ink)}
-#tabs button.on{background:var(--accent);color:#fff}
+#tabs button.on{background:var(--accent);color:var(--on)}
 #tabs .plus{padding:6px 12px;color:var(--accent);background:none;border:1px dashed var(--accent)}
 #listTools{display:flex;gap:8px;margin:0 0 8px}
 #listTools button{flex:1;padding:8px;border-radius:10px;background:var(--pill);font-weight:600;font-size:14px}
@@ -51,7 +51,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
 #dlgIn{width:100%;font-size:17px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin:0 0 14px;outline:none;-webkit-appearance:none}
 #idx{position:fixed;right:calc(var(--sr) + 2px);top:50%;transform:translateY(-50%);z-index:4;display:flex;flex-direction:column;justify-content:space-between;align-items:center;width:30px;height:min(62vh,440px);padding:6px 0;border-radius:999px;background:color-mix(in srgb,var(--card) 85%,transparent);border:1px solid var(--line);touch-action:none;user-select:none;-webkit-user-select:none}
 #idx span{font-size:11px;font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums;line-height:1;pointer-events:none}
-#idxPop{position:fixed;right:calc(var(--sr) + 44px);top:50%;transform:translateY(-50%);z-index:7;background:var(--accent);color:#fff;font-weight:700;font-size:26px;min-width:64px;padding:10px 14px;border-radius:14px;text-align:center;pointer-events:none}
+#idxPop{position:fixed;right:calc(var(--sr) + 44px);top:50%;transform:translateY(-50%);z-index:7;background:var(--accent);color:var(--on);font-weight:700;font-size:26px;min-width:64px;padding:10px 14px;border-radius:14px;text-align:center;pointer-events:none}
 body.has-idx #lib{padding-right:calc(var(--sr) + 38px)}
 .search input{width:100%;font-size:17px;padding:11px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);outline:none;-webkit-appearance:none}
 .search input:focus{border-color:var(--accent)}
@@ -62,25 +62,24 @@ body.has-idx #lib{padding-right:calc(var(--sr) + 38px)}
 #list li:active{background:var(--pill)}
 .num{min-width:30px;height:24px;padding:0 5px;border-radius:7px;background:var(--pill);display:flex;align-items:center;justify-content:center;font-weight:700;font-variant-numeric:tabular-nums;font-size:14px}
 .ttl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px}
-.chk{width:22px;height:22px;flex:0 0 22px;border-radius:50%;border:2px solid var(--muted);display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;font-weight:700}
+.chk{width:22px;height:22px;flex:0 0 22px;border-radius:50%;border:2px solid var(--muted);display:flex;align-items:center;justify-content:center;color:var(--on);font-size:14px;font-weight:700}
 li.sel .chk{background:var(--danger);border-color:var(--danger)}
 li.sel{background:var(--pill)}
 #editBar{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;gap:10px;justify-content:center;padding:12px calc(var(--sr) + 16px) calc(var(--sb) + 14px) calc(var(--sl) + 16px);background:var(--card);border-top:1px solid var(--line)}
 #editBar button{flex:1;max-width:260px;padding:12px 10px;border-radius:12px;font-weight:700;font-size:16px;background:var(--pill)}
-#editBar #delSel{background:var(--danger);color:#fff}
+#editBar #delSel{background:var(--danger);color:var(--on)}
 #editBar #delSel:disabled{opacity:.4}
 .empty{color:var(--muted);text-align:center;padding:36px 12px;line-height:1.5}
 .count{font-size:13px;color:var(--muted);margin:10px 4px 0}
-#addBtn{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 18px);background:var(--accent);color:#fff;font-weight:700;font-size:17px;padding:14px 26px;border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.25);z-index:5}
+#addBtn{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 18px);background:var(--accent);color:var(--on);font-weight:700;font-size:17px;padding:14px 26px;border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.25);z-index:5}
 
 /* ---------- Visor ---------- */
-#viewer{position:fixed;inset:0;background:#111;z-index:20;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+#viewer{position:fixed;inset:0;background:#000;z-index:20;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
 #track{position:absolute;inset:0;display:flex;will-change:transform}
 .slot{flex:0 0 100%;height:100%;display:flex;align-items:center;justify-content:center;padding:var(--st) var(--sr) 0 var(--sl)}
 .slot canvas{display:block;background:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.05)}
 .slot .pair{display:flex;align-items:center;justify-content:center;gap:2px}
-#viewer.night{background:#000}
-#viewer.night .slot canvas{filter:invert(.9) hue-rotate(180deg)}
+#viewer.night .slot canvas{filter:invert(1) hue-rotate(180deg) contrast(1.1) brightness(1.25)}   /* papel = negro puro; aclara grises y líneas finas */
 .vbtn{color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:7px;padding:2px 7px;font-size:12px;font-weight:600;white-space:nowrap;line-height:1.3}
 .vbtn.on{background:#ffb38c;color:#111;border-color:#ffb38c}
 .slot .ld{color:#777;font-size:14px}
@@ -110,8 +109,12 @@ li.sel{background:var(--pill)}
 #dlg ul{margin:0 0 14px;padding-left:18px;font-size:14px}
 #dlg .row{display:flex;gap:10px;justify-content:flex-end}
 #dlg .row button{padding:9px 14px;border-radius:10px;font-weight:600}
-#dlgOk{background:var(--danger);color:#fff}
+#dlgOk{background:var(--danger);color:var(--on)}
 #dlgOk.plain{background:var(--accent)}
+@media (prefers-color-scheme:dark){
+  #dlg{background:rgba(0,0,0,.7)}
+  #dlg .box{border:1px solid var(--line)}
+}
 </style>
 </head>
 <body>
@@ -170,7 +173,7 @@ if ("serviceWorker" in navigator) {
 import * as pdfjsLib from "./pdf.min.mjs";
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL("./pdf.worker.min.mjs", import.meta.url).href;
 
-const APP_VERSION = "v2.16";
+const APP_VERSION = "v2.17";
 const $ = s => document.querySelector(s);
 
 /* ================= Almacenamiento local (IndexedDB) ================= */
